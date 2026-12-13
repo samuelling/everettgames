@@ -17,6 +17,7 @@ A link like `.../EverettGames/#megamax` boots straight into a game.
 | Brick Ninja | [samuelling/Brick-Ninja](https://github.com/samuelling/Brick-Ninja) |
 | Toilet Goalie | [samuelling/toilet-goalie](https://github.com/samuelling/toilet-goalie) |
 | Slapanimal | [samuelling/Slapanimal](https://github.com/samuelling/Slapanimal) |
+| Snowman Dash | [samuelling/snowmandash](https://github.com/samuelling/snowmandash) |
 | Chip's Candy Run | coming soon |
 | Animal Journey | coming soon |
 
