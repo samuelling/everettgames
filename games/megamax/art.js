@@ -34,6 +34,15 @@ const FIGHTERS = [
   { id: 'cosmo',   name: 'Cosmo',     body: '#f1f3f5', belly: '#ced4da', accent: '#4361ee', element: 'star',   look: 'astro',    speed: 1.08, power: 1.0 },
   { id: 'drako',   name: 'Drako',     body: '#7209b7', belly: '#f72585', accent: '#ffd60a', element: 'fire',   look: 'dragon',   speed: 1.05, power: 1.18 },
   { id: 'stripes', name: 'Stripes',   body: '#ff9500', belly: '#fff3e0', accent: '#1d1b2f', element: 'wind',   look: 'tiger',    speed: 1.15, power: 1.05 },
+  // Dec 2026: eight more fighters for Everett
+  { id: 'robo',    name: 'Robo',      body: '#9aa5b1', belly: '#d9e2ec', accent: '#ff4d6d', element: 'gear',   look: 'robot',    speed: 0.96, power: 1.12 },
+  { id: 'sparkle', name: 'Sparkle',   body: '#fdf0ff', belly: '#ffffff', accent: '#c77dff', element: 'gem',    look: 'unicorn',  speed: 1.12, power: 1.0 },
+  { id: 'kai',     name: 'Kai',       body: '#2b2d42', belly: '#3d405b', accent: '#e63946', element: 'shadow', look: 'ninja',    speed: 1.22, power: 0.96 },
+  { id: 'ribbit',  name: 'Ribbit',    body: '#70c94f', belly: '#e9f7c9', accent: '#2d7a2a', element: 'water',  look: 'frog',     speed: 1.15, power: 0.98 },
+  { id: 'yeti',    name: 'Yeti',      body: '#f4f7fb', belly: '#cfe3f5', accent: '#6cc4ff', element: 'ice',    look: 'yeti',     speed: 0.9,  power: 1.18 },
+  { id: 'shelly',  name: 'Shelly',    body: '#8fd694', belly: '#f2e8cf', accent: '#7a5c3a', element: 'rock',   look: 'turtle',   speed: 0.9,  power: 1.12 },
+  { id: 'bam',     name: 'Bam',       body: '#ffffff', belly: '#f1f1f1', accent: '#1d1b2f', element: 'leaf',   look: 'panda',    speed: 1.0,  power: 1.1 },
+  { id: 'flurry',  name: 'Flurry',    body: '#ffffff', belly: '#eef6ff', accent: '#e8344a', element: 'ice',    look: 'snowman',  speed: 1.02, power: 1.05 },
 ];
 
 const BUDDIES = [
@@ -50,6 +59,10 @@ const BUDDIES = [
   { id: 'twinkle',  name: 'Twinkle',  color: '#ffe14d', accent: '#ff9f1c', element: 'star' },
   { id: 'puff',     name: 'Puff',     color: '#ffffff', accent: '#90caf9', element: 'wind' },
   { id: 'gemmy',    name: 'Gemmy',    color: '#ff8fc7', accent: '#c9184a', element: 'gem' },
+  { id: 'zing',     name: 'Zing',     color: '#fff3a0', accent: '#3a86ff', element: 'bolt' },
+  { id: 'rumble',   name: 'Rumble',   color: '#c7a27c', accent: '#7a5c3a', element: 'rock' },
+  { id: 'nimbus',   name: 'Nimbus',   color: '#e3f2ff', accent: '#5aa9ff', element: 'wind' },
+  { id: 'blinky',   name: 'Blinky',   color: '#d6b8ff', accent: '#7b2cbf', element: 'gem' },
   { id: 'skully',   name: 'Skully',   color: '#f1f1e6', accent: '#1d1b2f', element: 'bone' },
 ];
 
@@ -899,6 +912,101 @@ function look(ctx, def, layer, P) {
       ell(ctx, hx + 20, hy + 10, 17, 10); ctx.fillStyle = belly; ctx.fill(); return true;
     case 'dragon:face':
       ctx.fillStyle = OUT; ell(ctx, hx + 30, hy + 6, 2, 2); ctx.fill(); ell(ctx, hx + 25, hy + 6, 2, 2); ctx.fill(); return true;
+    // ----- Robo the robot -----
+    case 'robot:headBehind':
+      ctx.strokeStyle = OUT; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(hx + 2, hy - 24); ctx.lineTo(hx + 2, hy - 42); ctx.stroke();
+      ell(ctx, hx + 2, hy - 46, 6, 6); fs(ctx, Math.sin(t * 6) > 0 ? C('#ff4d6d') : C('#ffd23f'), 3);
+      rrect(ctx, hx - 34, hy - 10, 10, 20, 4); fs(ctx, acc, 3); rrect(ctx, hx + 28, hy - 10, 10, 20, 4); fs(ctx, acc, 3); return true;
+    case 'robot:head': rrect(ctx, hx - 28, hy - 26, 58, 50, 12); fs(ctx, body); return true;
+    case 'robot:eyes': {
+      rrect(ctx, hx - 18, hy - 14, 44, 20, 7); ctx.fillStyle = '#1d1b2f'; ctx.fill();
+      ctx.fillStyle = C('#5ef2ff');
+      if (P.hurt) { ctx.fillRect(hx - 10, hy - 6, 10, 4); ctx.fillRect(hx + 10, hy - 6, 10, 4); }
+      else { const h = P.angry ? 5 : 10; rrect(ctx, hx - 10, hy - 10, 10, h, 3); ctx.fill(); rrect(ctx, hx + 10, hy - 10, 10, h, 3); ctx.fill(); }
+      ctx.fillStyle = OUT; for (let i = 0; i < 4; i++) ctx.fillRect(hx - 6 + i * 7, hy + 12, 4, 6); return true;
+    }
+    case 'robot:torsoOver':
+      rrect(ctx, -14, -74, 28, 22, 5); ctx.fillStyle = C('#3a3f5a'); ctx.fill();
+      [[-7, -66, '#ff4d6d'], [0, -66, '#ffd23f'], [7, -66, '#52d273']].forEach(([x, y, c], i) => { ell(ctx, x, y, 3, 3); ctx.fillStyle = Math.sin(t * 5 + i) > -0.3 ? C(c) : '#444'; ctx.fill(); });
+      return true;
+    // ----- Sparkle the unicorn -----
+    case 'unicorn:back':
+      ['#ff6fa5', '#ffd23f', '#4cc9f0', '#9b5de5'].forEach((c, i) => curve(ctx, [-24, -44 + i * 3, -46, -34 + i * 4 + Math.sin(t * 4 + i) * 3, -58, -14 + i * 5], C(c), 6));
+      return true;
+    case 'unicorn:headBehind':
+      ['#ff6fa5', '#ffd23f', '#4cc9f0', '#9b5de5'].forEach((c, i) => curve(ctx, [hx - 6 - i * 4, hy - 24 + i * 6, hx - 24 - i * 3, hy - 10 + i * 8, hx - 30 - i * 2, hy + 14 + i * 6 + Math.sin(t * 3 + i) * 2], C(c), 7));
+      ell(ctx, hx - 12, hy - 24, 7, 10, -0.4); fs(ctx, body);
+      ctx.save(); ctx.translate(hx + 8, hy - 26); ctx.rotate(0.25);
+      poly(ctx, [-7, 0, 7, 0, 0, -36]); fs(ctx, C('#ffd23f'), 3);
+      ctx.strokeStyle = C('#e0a800'); ctx.lineWidth = 2; for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(-6 + i * 1.6, -i * 8); ctx.lineTo(6 - i * 1.6, -i * 8 - 4); ctx.stroke(); }
+      ctx.restore(); return true;
+    case 'unicorn:face': ctx.fillStyle = 'rgba(255,120,170,0.55)'; ell(ctx, hx + 24, hy + 6, 5, 3.5); ctx.fill(); ell(ctx, hx - 10, hy + 6, 4, 3); ctx.fill(); return true;
+    // ----- Kai the ninja -----
+    case 'ninja:headBehind': {
+      const w = Math.sin(t * 8) * 4;
+      poly(ctx, [hx - 24, hy - 8, hx - 50, hy - 16 + w, hx - 46, hy - 4 + w, hx - 24, hy]); fs(ctx, acc, 3);
+      poly(ctx, [hx - 24, hy - 4, hx - 54, hy + 6 + w, hx - 48, hy + 14 + w, hx - 22, hy + 4]); fs(ctx, acc, 3); return true;
+    }
+    case 'ninja:headOver':
+      ctx.save(); ell(ctx, hx, hy, 28, 26); ctx.clip();
+      ctx.fillStyle = C('#f2d6b3'); ctx.fillRect(hx - 30, hy - 14, 60, 22);
+      ctx.fillStyle = acc; ctx.fillRect(hx - 30, hy - 22, 60, 8); ctx.restore(); return true;
+    case 'ninja:torsoOver':
+      ctx.fillStyle = acc; ctx.fillRect(-30, -50, 60, 8); poly(ctx, [-4, -46, -14, -30, -6, -30]); ctx.fill(); return true;
+    // ----- Ribbit the frog -----
+    case 'frog:headBehind':
+      ell(ctx, hx - 12, hy - 22, 13, 13); fs(ctx, body); ell(ctx, hx + 18, hy - 22, 13, 13); fs(ctx, body); return true;
+    case 'frog:eyes': {
+      [[hx - 12, hy - 24], [hx + 18, hy - 24]].forEach(([ex, ey]) => {
+        if (P.hurt) { ctx.strokeStyle = OUT; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(ex - 5, ey - 5); ctx.lineTo(ex + 5, ey + 5); ctx.moveTo(ex + 5, ey - 5); ctx.lineTo(ex - 5, ey + 5); ctx.stroke(); return; }
+        ell(ctx, ex, ey, 8, P.angry ? 5 : 8); fs(ctx, '#ffffff', 3); ell(ctx, ex + 2, ey, 4, P.angry ? 3 : 5); ctx.fillStyle = OUT; ctx.fill();
+      });
+      ctx.strokeStyle = OUT; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(hx - 16, hy + 6); ctx.quadraticCurveTo(hx + 4, hy + 18, hx + 26, hy + 6); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,120,150,0.5)'; ell(ctx, hx - 16, hy + 2, 5, 3); ctx.fill(); ell(ctx, hx + 26, hy + 2, 5, 3); ctx.fill(); return true;
+    }
+    // ----- Yeti -----
+    case 'yeti:headBehind':
+      ctx.strokeStyle = C('#8d99ae'); ctx.lineWidth = 7; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(hx - 18, hy - 18); ctx.quadraticCurveTo(hx - 34, hy - 30, hx - 30, hy - 46); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(hx + 22, hy - 18); ctx.quadraticCurveTo(hx + 38, hy - 30, hx + 34, hy - 46); ctx.stroke(); return true;
+    case 'yeti:head': bumpy(ctx, hx, hy, 29, 11, body); ell(ctx, hx + 6, hy + 2, 20, 17); ctx.fillStyle = C('#a9c9e8'); ctx.fill(); return true;
+    case 'yeti:torsoOver':
+      ctx.fillStyle = C('#ffffff'); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.3; poly(ctx, [Math.cos(a) * 24 - 5, -58 + Math.sin(a) * 22, Math.cos(a) * 34, -58 + Math.sin(a) * 30, Math.cos(a) * 24 + 5, -58 + Math.sin(a) * 22]); ctx.fill(); }
+      return true;
+    case 'yeti:mouth':
+      if (P.hurt) return false;
+      ctx.beginPath(); ctx.arc(hx + 9, hy + 8, 7, 0.1, Math.PI - 0.1); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; poly(ctx, [hx + 4, hy + 12, hx + 7, hy + 18, hx + 9, hy + 12]); ctx.fill(); poly(ctx, [hx + 10, hy + 12, hx + 12, hy + 18, hx + 15, hy + 12]); ctx.fill(); return true;
+    // ----- Shelly the turtle -----
+    case 'turtle:back':
+      ell(ctx, -26, -60, 30, 34); fs(ctx, acc);
+      ctx.strokeStyle = C('#d4a373'); ctx.lineWidth = 3;
+      [[-26, -60], [-38, -44], [-14, -44], [-38, -76], [-14, -76]].forEach(([x, y]) => { ctx.beginPath(); for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; ctx.lineTo(x + Math.cos(a) * 8, y + Math.sin(a) * 8); } ctx.closePath(); ctx.stroke(); });
+      return true;
+    case 'turtle:face': ctx.fillStyle = 'rgba(255,120,150,0.45)'; ell(ctx, hx + 24, hy + 6, 4, 3); ctx.fill(); return true;
+    // ----- Bam the panda -----
+    case 'panda:headBehind':
+      ell(ctx, hx - 18, hy - 22, 11, 11); fs(ctx, acc); ell(ctx, hx + 22, hy - 22, 11, 11); fs(ctx, acc); return true;
+    case 'panda:headOver':
+      ctx.fillStyle = acc; ell(ctx, hx - 3, hy - 3, 9, 12, 0.5); ctx.fill(); ell(ctx, hx + 17, hy - 3, 9, 12, -0.5); ctx.fill();
+      ell(ctx, hx + 10, hy + 8, 5, 4); ctx.fill(); return true;
+    case 'panda:torsoOver':
+      ctx.save(); ell(ctx, 0, -58, 30, 29); ctx.clip(); ctx.fillStyle = acc; ctx.fillRect(-40, -88, 80, 16); ctx.restore();
+      curve(ctx, [26, -40, 40, -60, 52, -84], C('#6ab04c'), 6); ell(ctx, 50, -86, 8, 3, -0.7); ctx.fillStyle = C('#3d7a2a'); ctx.fill(); return true;
+    // ----- Flurry the snowman -----
+    case 'snowman:headBehind':
+      rrect(ctx, hx - 24, hy - 30, 52, 7, 3); fs(ctx, C('#20243a'), 3);
+      rrect(ctx, hx - 14, hy - 62, 32, 34, 4); fs(ctx, C('#20243a'), 3);
+      ctx.fillStyle = acc; ctx.fillRect(hx - 14, hy - 36, 32, 6); return true;
+    case 'snowman:head': ell(ctx, hx, hy, 27, 26); fs(ctx, body); return true;
+    case 'snowman:face':
+      poly(ctx, [hx + 10, hy - 1, hx + 40, hy + 3, hx + 10, hy + 6]); fs(ctx, C('#ff8a1c'), 2.5); return true;
+    case 'snowman:mouth':
+      if (P.hurt) return false;
+      ctx.fillStyle = OUT; for (let i = 0; i < 5; i++) { ell(ctx, hx - 1 + i * 5, hy + 13 + Math.sin(i / 4 * Math.PI) * 3, 1.8, 1.8); ctx.fill(); } return true;
+    case 'snowman:torsoOver':
+      ctx.fillStyle = OUT; [-76, -62, -48].forEach((y) => { ell(ctx, 6, y, 3.5, 3.5); ctx.fill(); });
+      rrect(ctx, -26, -92, 54, 10, 5); fs(ctx, acc, 3); rrect(ctx, -22, -90, 12, 30, 5); fs(ctx, acc, 3); return true;
     // ----- Stripes the tiger -----
     case 'tiger:headBehind':
       ell(ctx, hx - 16, hy - 22, 10, 10); fs(ctx, body); ell(ctx, hx + 20, hy - 22, 10, 10); fs(ctx, body); return true;

@@ -30,6 +30,14 @@ To add a game, add one line to the `GAMES` list near the bottom of `index.html`
 
 Everett's arena fighting game.
 
+- **New (Dec 2026): 8 more fighters** to unlock (36 total): Robo the robot, Sparkle the unicorn, Kai the ninja,
+  Ribbit the frog, Yeti, Shelly the turtle, Bam the panda and Flurry the snowman; plus 4 more buddies on Buddy
+  Island (Zing, Rumble, Nimbus, Blinky).
+- **New: power-up boxes.** From level 2, a glowing box drops into the ring every 10 seconds or so. Grab it first:
+  ❤️ health back, 🍄 GROW (bigger + harder hits for 8 s), ⚡ SPEED (8 s, with a speed trail), 🛡 SHIELD
+  (a bubble that blocks the next 3 hits). The bad guy can grab them too!
+- **New: five arenas** that change every level: night stadium, jungle, snow, volcano, beach.
+
 - **Arena.** Fight in a round arena. Beat a fighter and they join your team (28 fighters).
 - **Levels.** Every win is a new level, and every level the bad guys get tougher:
   bigger, smarter, faster, with more health and harder hits (and a red glow that gets
