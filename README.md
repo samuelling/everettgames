@@ -19,6 +19,7 @@ A link like `.../EverettGames/#megamax` boots straight into a game.
 | Slapanimal | [samuelling/Slapanimal](https://github.com/samuelling/Slapanimal) |
 | Snowman Dash | [samuelling/snowmandash](https://github.com/samuelling/snowmandash) |
 | Stack Pals | `games/stackpals/` (this repo) |
+| Puff Castle | `games/puffcastle/` (this repo) |
 | Chip's Candy Run | coming soon |
 | Animal Journey | coming soon |
 
@@ -111,4 +112,19 @@ A falling-block puzzle (Tetris family) built for 5–6 year olds, with a mastery
 - **Controls.** Big ◀ ▶ buttons (hold to keep sliding), orange = turn, green = drop. On the board: drag
   sideways to slide, tap to turn, flick down to drop. Keyboard: arrows, ↑ turn, ↓ faster, Space drop.
   Home and sound must be held, so stray taps don't quit.
+- **Teaching mode.** On levels 1–3 a glowing spot shows where the piece should go and a hand taps the button
+  to press next (turn, slide, then drop). On levels 1–2 pieces wait at the top until dropped, so there's no
+  rush while learning. Landing in the glowing spot plays a chime. On later levels, tap the lightbulb to turn it on.
 - Progress is saved on the device under `stackpals-v1`.
+
+## Puff Castle
+
+Everett's mash-up of Puffies, Crossy Road Castle and Monument Valley.
+
+- A puffball climbs a castle tower one floor at a time (12 floors). Tap a spot and it walks there.
+- Each floor is a path puzzle: **puffy stickers** go into matching shape gaps in the path (drag from the tray),
+  **sliding bridges**, **turning bridges** and **lifts** move when you tap their knob. Each knob is the same
+  color as the part it moves.
+- Every floor won adds a puffy critter sticker to the sticker book. No falling, no timers, no reading. If he's
+  stuck for a while, the knobs and sticker tray gently pulse.
+- Progress is saved on the device under `puffcastle-v1`.

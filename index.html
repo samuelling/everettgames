@@ -271,6 +271,7 @@ const GAMES = [
   { id: 'slapanimal',    name: 'Slapanimal',       url: 'https://linglab.org/slapanimal/',    color: '#ff8c2b', art: 'slap' },
   { id: 'snowman-dash',  name: 'Snowman Dash',     url: 'https://linglab.org/snowmandash/',   color: '#5fb2ef', art: 'snowman', isNew: true },
   { id: 'stack-pals',    name: 'Stack Pals',       url: 'games/stackpals/',                            color: '#6a4cf0', art: 'stackpals', isNew: true },
+  { id: 'puff-castle',   name: 'Puff Castle',      url: 'games/puffcastle/',                           color: '#ff6fa5', art: 'puffcastle', isNew: true },
   { id: 'candy',         name: "Chip's Candy Run", soon: true,                                          color: '#f15bb5', art: 'candy' },
   { id: 'journey',       name: 'Animal Journey',   soon: true,                                          color: '#2ec4b6', art: 'journey' },
 ];
@@ -326,6 +327,19 @@ const ART = {
       <path d="M-26 -8 Q5 6 36 -8" fill="#9ad3f0" ${O}/>
     </g>
     <g transform="translate(126 44)"><circle r="18" fill="#fff" ${O}/><path d="M0-7 l7 5 -3 8 h-8 l-3-8z" fill="#1d1b2f"/><path d="M-22 6 h-14 M-22 14 h-10" stroke="#fff" stroke-width="4" stroke-linecap="round"/></g>`,
+  puffcastle: `
+    <rect width="160" height="120" fill="#cfe9ff"/>
+    <rect y="80" width="160" height="40" fill="#ffe1ee"/>
+    <g ${O}>
+      <path d="M80 30 l26 13 -26 13 -26 -13z" fill="#ffe3ec"/><path d="M54 43 v40 l26 13 v-40z" fill="#f4a7c0"/><path d="M106 43 v40 l-26 13 v-40z" fill="#e58aa9"/>
+      <path d="M28 66 l18 9 -18 9 -18 -9z" fill="#ffffff"/><path d="M10 75 v8 l18 9 v-8z" fill="#ff8fb8"/><path d="M46 75 v8 l-18 9 v-8z" fill="#ff6fa5"/>
+      <path d="M120 70 l18 9 -18 9 -18 -9z" fill="#ffe3ec"/><path d="M102 79 v20 l18 9 v-20z" fill="#f4a7c0"/><path d="M138 79 v20 l-18 9 v-20z" fill="#e58aa9"/>
+      <rect x="112" y="46" width="16" height="26" rx="8" fill="#8a6cff"/>
+      <circle cx="80" cy="30" r="13" fill="#ffffff"/>
+    </g>
+    <circle cx="76" cy="28" r="2" fill="#3b2d5c"/><circle cx="84" cy="28" r="2" fill="#3b2d5c"/><path d="M77 33 q3 3 6 0" fill="none" stroke="#3b2d5c" stroke-width="2" stroke-linecap="round"/>
+    <path d="M28 70 l2.5 5 5.5 .5 -4 4 1 5.5 -5 -3 -5 3 1 -5.5 -4 -4 5.5 -.5z" fill="#ffd23f" stroke="#fff" stroke-width="2"/>
+    <circle cx="28" cy="18" r="9" fill="#ff6fa5" stroke="#fff" stroke-width="3"/>`,
   stackpals: `
     <rect width="160" height="120" fill="#6a4cf0"/>
     <rect x="44" y="6" width="72" height="112" rx="10" fill="#241c55" stroke="#fff" stroke-width="4"/>
@@ -492,7 +506,9 @@ function startGame(i, push) {
       }
     } catch (e) { /* different site: can't reach in */ }
   }, { once: true });
-  frame.src = new URL(g.url, location.href).href;
+  // always load the newest version of a game (GitHub Pages lets browsers keep old copies for 10 minutes)
+  const u = new URL(g.url, location.href); u.searchParams.set('v', Date.now().toString(36));
+  frame.src = u.href;
   stage.classList.remove('on'); void stage.offsetWidth; stage.classList.add('on');
   if (push) history.pushState({ play: g.id }, '', '#' + g.id);
 }

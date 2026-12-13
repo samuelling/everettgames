@@ -144,7 +144,10 @@ function startLevel(lv){
   initAudio();
   const def = LEVELS[lv];
   G = {lv, def, w:def.w, grid:[], piece:null, next:null, bag:[], lines:0, rescues:0, slow:1, gt:0, lockT:0, lockMoves:0,
-       clearing:null, rescueT:0, won:false, wonT:0, t:0, shake:0, soft:false, hint: lv === 1 && !save.stars[1]};
+       clearing:null, rescueT:0, won:false, wonT:0, t:0, shake:0, soft:false, hint:false,
+       // teaching mode: a glowing "put it here" spot + a hand on the button to press next.
+       // Always on for levels 1-3 (and pieces wait at the top on levels 1-2 until dropped); the lightbulb turns it on later.
+       guide: lv <= 3 || !!save.guide, hover: lv <= 2, target:null, goodDrops:0};
   for(let r=0;r<ROWS;r++) G.grid.push(new Array(G.w).fill(null));
   if(def.junk){
     let lastGap = -1;
@@ -165,7 +168,39 @@ function spawn(){
   const cells = rotCells(type, 0), minY = Math.min(...cells.map(c=>c[1])), def = PIECES[type];
   G.piece = {type, rot:0, x:Math.floor((G.w - def.n)/2), y:-minY, born:G.t};
   G.gt = 0; G.lockT = 0; G.lockMoves = 0;
-  if(!fits(G.piece.x, G.piece.y, 0)) { G.piece = null; G.next = type; rescue(); }
+  if(!fits(G.piece.x, G.piece.y, 0)) { G.piece = null; G.next = type; rescue(); return; }
+  G.target = bestSpot();
+}
+// the teaching mode's pick: try every turn and column, keep the landing that leaves the neatest stack
+function bestSpot(){
+  const p = G.piece; if(!p) return null;
+  let best = null, seen = new Set();
+  for(let rot=0; rot<4; rot++){
+    const key = rotCells(p.type, rot).map(c => c.join(':')).sort().join('|'); if(seen.has(key)) continue; seen.add(key);
+    for(let x=-3; x<G.w+3; x++){
+      if(!fits(x, p.y, rot)) continue;
+      let ok = true; for(let xx = Math.min(x, p.x); xx <= Math.max(x, p.x); xx++) if(!fits(xx, p.y, rot)){ ok = false; break; }
+      if(!ok) continue;
+      let y = p.y; while(fits(x, y+1, rot)) y++;
+      const g = G.grid.map(r => r.map(c => !!c));
+      for(const [cx,cy] of rotCells(p.type, rot)) if(y+cy >= 0) g[y+cy][x+cx] = true;
+      let lines = 0; for(let r=0;r<ROWS;r++) if(g[r].every(c => c)) lines++;
+      const hts = []; let holes = 0;
+      for(let c=0;c<G.w;c++){ let top = ROWS; for(let r=0;r<ROWS;r++) if(g[r][c]){ top = r; break; } hts.push(ROWS - top); for(let r=top+1;r<ROWS;r++) if(!g[r][c]) holes++; }
+      let bump = 0; for(let c=1;c<G.w;c++) bump += Math.abs(hts[c] - hts[c-1]);
+      const agg = hts.reduce((a,b) => a+b, 0);
+      const score = 0.76*lines - 0.51*agg - 0.36*holes*1.5 - 0.18*bump - (rot ? 0.05 : 0) - Math.abs(x - p.x)*0.01;
+      if(!best || score > best.score) best = {x, y, rot, score, key};
+    }
+  }
+  return best;
+}
+const sameTurn = (a, b, type) => rotCells(type, a).map(c => c.join(':')).sort().join('|') === rotCells(type, b).map(c => c.join(':')).sort().join('|');
+function guideStep(){ // which button should be pressed next to reach the glowing spot?
+  const p = G.piece, t = G.target; if(!p || !t) return null;
+  if(!sameTurn(p.rot, t.rot, p.type)) return 'rot';
+  if(p.x < t.x) return 'right'; if(p.x > t.x) return 'left';
+  return 'drop';
 }
 function fits(x, y, rot, type){
   type = type || G.piece.type;
@@ -200,6 +235,11 @@ function hardDrop(){
 }
 function lock(){
   const p = G.piece, def = PIECES[p.type], cells = rotCells(p.type, p.rot), hi = headIndex(cells);
+  if(G.guide && G.target && p.x === G.target.x && p.y === G.target.y && sameTurn(p.rot, G.target.rot, p.type)){
+    G.goodDrops++; [1046, 1318, 1568].forEach((f,i) => tone(f, 0.14, 'triangle', 0.07, 0, i*0.06));
+    for(const [cx,cy] of cells) for(let k=0;k<3;k++) part(bx()+(p.x+cx+0.5)*CELL, by()+(p.y+cy+0.5)*CELL, rr(-3,3), rr(-4,-1), rr(30,45), '#fff6a8', rr(4,7), 0.1, 'star');
+  }
+  G.target = null;
   cells.forEach(([cx,cy], i) => { const gy = p.y+cy, gx = p.x+cx; if(gy >= 0) G.grid[gy][gx] = {c:def.c, face:i === hi, blink:Math.random()*300, born:G.t}; });
   for(const [cx,cy] of cells) for(let k=0;k<3;k++) part(bx()+(p.x+cx+0.5)*CELL, by()+(p.y+cy+1)*CELL, rr(-1.5,1.5), rr(-2,-0.5), 20, '#ffffff', rr(2,4), 0.1, 'c');
   G.piece = null; SFX.lock();
@@ -248,7 +288,8 @@ const BTN = { // play-screen buttons (circles)
   drop:  {x:746, y:450, r:56},
   rot:   {x:876, y:450, r:56},
   home:  {x:44,  y:44,  r:30, hold:true},
-  mute:  {x:916, y:44,  r:30, hold:true}
+  mute:  {x:916, y:44,  r:30, hold:true},
+  bulb:  {x:810, y:384, r:28}
 };
 const holding = {}; // hold-to-press buttons: id -> frames held
 const ptrs = new Map();
@@ -294,6 +335,7 @@ function pressBtn(id){
   if(id === 'left' || id === 'right'){ const d = id === 'left' ? -1 : 1; held[id] = true; das = {dir:d, t:0}; move(d); }
   else if(id === 'rot') rotate();
   else if(id === 'drop') hardDrop();
+  else if(id === 'bulb'){ if(G.lv > 3){ G.guide = !G.guide; save.guide = G.guide; persist(); if(G.guide && G.piece) G.target = bestSpot(); } SFX.tap(); }
   BTN[id].press = 8;
 }
 function holdFire(id){
@@ -355,6 +397,7 @@ function step(){
   const g = held.down ? 3 : base;
   G.gt++;
   const p = G.piece;
+  if(G.hover && !held.down){ G.gt = 0; G.lockT = 0; return; } // waits for the drop button
   if(G.gt >= g){ G.gt = 0; if(fits(p.x, p.y+1, p.rot)) p.y++; }
   if(!fits(p.x, p.y+1, p.rot)){ if(++G.lockT >= 34) lock(); }
   else G.lockT = 0;
@@ -462,6 +505,17 @@ function drawPlay(){
     block(X+c*CELL, Y+r*CELL + bounce, CELL, cell.c, cell.face, mood, cell.blink||0, cell.junk);
     if(isClr){ ctx.fillStyle = `rgba(255,255,255,${0.35 + 0.35*Math.sin(T*0.6)})`; ctx.fillRect(X+c*CELL, Y+r*CELL, CELL, CELL); }
   }
+  // teaching mode: the glowing "put it here" spot
+  if(G.guide && G.target && G.piece && !G.won){
+    const t = G.target, pulse = 0.5 + 0.5*Math.sin(T*0.12);
+    for(const [cx,cy] of rotCells(G.piece.type, t.rot)){
+      const x = X+(t.x+cx)*CELL, y = Y+(t.y+cy)*CELL;
+      ctx.fillStyle = `rgba(255,246,168,${0.18 + 0.22*pulse})`; rrect(x+3, y+3, CELL-6, CELL-6, 10); ctx.fill();
+      ctx.strokeStyle = `rgba(255,246,168,${0.6 + 0.4*pulse})`; ctx.lineWidth = 4; ctx.stroke();
+    }
+    const cs = rotCells(G.piece.type, t.rot), mx = cs.reduce((a,c) => a + c[0], 0)/cs.length, my = cs.reduce((a,c) => a + c[1], 0)/cs.length;
+    drawStar(X+(t.x+mx+0.5)*CELL, Y+(t.y+my+0.5)*CELL, 9 + pulse*3, '#fff6a8');
+  }
   // ghost (where it will land) + the falling piece
   const p = G.piece;
   if(p && !G.won){
@@ -509,10 +563,21 @@ function drawPlay(){
   // buttons
   drawButton('left','left'); drawButton('right','right'); drawButton('drop','drop'); drawButton('rot','rot');
   drawButton('home','home'); drawButton('mute', save.muted ? 'mute' : 'sound');
-  // first-time hint: bouncing hand over the arrows
-  if(G.hint && G.t > 60){
-    const b = (Math.floor(G.t/90) % 2) ? BTN.right : BTN.left, bob = Math.abs(Math.sin(G.t*0.12))*10;
-    hand(b.x + 20, b.y - 70 - bob);
+  // lightbulb: teaching mode (always lit on levels 1-3)
+  { const b = BTN.bulb, on = G.guide;
+    ctx.save(); ctx.translate(b.x, b.y);
+    if(on){ ctx.fillStyle = 'rgba(255,246,168,.35)'; circle(0, 0, b.r + 8 + Math.sin(T*0.1)*2); ctx.fill(); }
+    ctx.fillStyle = on ? '#fff3a0' : 'rgba(255,255,255,.35)'; circle(0, -4, 15); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 3.5; ctx.stroke();
+    ctx.fillStyle = '#c9cfe0'; rrect(-8, 10, 16, 10, 3); ctx.fill(); ctx.stroke();
+    ctx.restore(); }
+  // teaching mode: a hand taps the button to press next
+  if(G.guide && G.piece && !G.won && !G.clearing && !G.rescueT && G.t - G.piece.born > 20){
+    const id = guideStep();
+    if(id){
+      const b = BTN[id], tapk = Math.abs(Math.sin(T*0.12));
+      ctx.strokeStyle = `rgba(255,246,168,${0.5 + 0.5*tapk})`; ctx.lineWidth = 7; circle(b.x, b.y, b.r + 9); ctx.stroke();
+      hand(b.x + 22, b.y + 26 - tapk*16);
+    }
   }
   // rescue helper: a big friendly cloud sweeps across the top
   if(G.rescueT > 0){
