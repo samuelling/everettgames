@@ -18,6 +18,7 @@ A link like `.../EverettGames/#megamax` boots straight into a game.
 | Toilet Goalie | [samuelling/toilet-goalie](https://github.com/samuelling/toilet-goalie) |
 | Slapanimal | [samuelling/Slapanimal](https://github.com/samuelling/Slapanimal) |
 | Snowman Dash | [samuelling/snowmandash](https://github.com/samuelling/snowmandash) |
+| Stack Pals | `games/stackpals/` (this repo) |
 | Chip's Candy Run | coming soon |
 | Animal Journey | coming soon |
 
@@ -94,3 +95,20 @@ Fight results run a 2-down/1-up staircase that settles around a 71% win rate. Wi
 with more than 70% health left counts as an instant step up, and losing badly takes an
 extra step down. It changes the bad guy's smarts, health, damage, speed and fireball
 rate. Level numbers, bosses and unlocks stay the same.
+
+## Stack Pals
+
+A falling-block puzzle (Tetris family) built for 5–6 year olds, with a mastery ladder.
+
+- **12 levels.** It starts with single blocks and dominoes on a 5-wide board, adds 3-block pieces, then the
+  real Tetris pieces one family at a time (O and I, then T, then L/J, then S/Z) while the board widens to 9.
+  Levels 7 and 10 are **dig** levels: grey stones with holes to clear out.
+- **Help that fades out.** A dotted shadow always shows where the piece will land. The next piece is shown.
+  Pieces come from a shuffled bag, so the one you need is never far away. Falling starts slow and speeds up
+  gently as you clear lines.
+- **No game over.** If the stack reaches the top, a friendly cloud sweeps the top away. It costs a star and
+  slows the level down a little, so the star count is the mastery signal: 3 stars = no help needed.
+- **Controls.** Big ◀ ▶ buttons (hold to keep sliding), orange = turn, green = drop. On the board: drag
+  sideways to slide, tap to turn, flick down to drop. Keyboard: arrows, ↑ turn, ↓ faster, Space drop.
+  Home and sound must be held, so stray taps don't quit.
+- Progress is saved on the device under `stackpals-v1`.
