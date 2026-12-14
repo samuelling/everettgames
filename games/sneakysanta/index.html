@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1d2b53">
+<title>Sneaky Santa</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0f24;overflow:hidden;overscroll-behavior:none;touch-action:none;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  canvas{display:block;touch-action:none;image-rendering:pixelated;image-rendering:crisp-edges}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="c" width="320" height="180"></canvas></div>
+<script>
+'use strict';
+/* =================================================================
+   SNEAKY SANTA — Everett's idea: you're Santa, you come down chimneys
+   and steal presents! Pixel art, drawn on a 320x180 canvas.
+   Tap a house, slide down the chimney, tiptoe around grabbing presents.
+   When the dog / kid / Grandpa starts to stir, FREEZE (red light, green light).
+   Move while they're awake and they shout HEY! and Santa zooms back up.
+   Five nights, each a little trickier. No reading needed.
+   ================================================================= */
+const LW = 320, LH = 180;
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+function resize(){
+  const s = Math.min(innerWidth / LW, innerHeight / LH);
+  cv.style.width = Math.floor(LW*s) + 'px'; cv.style.height = Math.floor(LH*s) + 'px';
+}
+addEventListener('resize', resize); resize();
+['gesturestart','gesturechange','gestureend','dblclick','contextmenu'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), {passive:false}));
+document.addEventListener('touchmove', e => e.preventDefault(), {passive:false});
+
+const rnd = (a,b) => a + Math.random()*(b-a);
+const ri = (a,b) => Math.floor(rnd(a, b+1));
+const SAVE_KEY = 'sneakysanta-v1';
+let save = (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || 'null') || {stars:{}, best:{}, muted:false}; } catch(e){ return {stars:{}, best:{}, muted:false}; } })();
+if(!save.stars) save.stars = {}; if(!save.best) save.best = {};
+function persist(){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch(e){} }
+
+/* ---------------- pixel helpers ---------------- */
+const PAL = {'0':'#000000','1':'#1d2b53','2':'#7e2553','3':'#008751','4':'#ab5236','5':'#5f574f','6':'#c2c3c7','7':'#fff1e8',
+             '8':'#ff004d','9':'#ffa300','a':'#ffec27','b':'#00e436','c':'#29adff','d':'#83769c','e':'#ff77a8','f':'#ffccaa'};
+const R = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
+function makeSprite(rows, map){
+  const h = rows.length, w = rows[0].length, c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){ const ch = rows[y][x]; if(ch === '.') continue; g.fillStyle = (map && map[ch]) || PAL[ch]; g.fillRect(x, y, 1, 1); }
+  const f = document.createElement('canvas'); f.width = w; f.height = h; const gf = f.getContext('2d'); gf.translate(w, 0); gf.scale(-1, 1); gf.drawImage(c, 0, 0);
+  return {c, f, w, h};
+}
+const spr = (s, x, y, flip) => ctx.drawImage(flip ? s.f : s.c, Math.round(x), Math.round(y));
+function pcircle(cx, cy, r, c){ for(let y=-r;y<=r;y++){ const w = Math.round(Math.sqrt(r*r - y*y)); R(cx - w, cy + y, w*2 + 1, 1, c); } }
+// tiny pixel fonts
+const DIG = {'0':'111101101101111','1':'010110010010111','2':'111001111100111','3':'111001111001111','4':'101101111001001','5':'111100111001111',
+             '6':'111100111101111','7':'111001010010010','8':'111101111101111','9':'111101111001111','/':'001001010100100'};
+function num(str, x, y, c, s){ s = s || 1; str = String(str); for(let i=0;i<str.length;i++){ const g = DIG[str[i]]; if(!g) continue; for(let k=0;k<15;k++) if(g[k] === '1') R(x + i*4*s + (k%3)*s, y + Math.floor(k/3)*s, s, s, c); } }
+const BIG = {S:['01111','10000','01110','00001','11110'], N:['10001','11001','10101','10011','10001'], E:['11111','10000','11110','10000','11111'],
+             A:['01110','10001','11111','10001','10001'], K:['10001','10010','11100','10010','10001'], Y:['10001','01010','00100','00100','00100'], T:['11111','00100','00100','00100','00100']};
+function bigWord(word, cx, y, s, c, sh){
+  const w = word.length*6*s - s, x0 = Math.round(cx - w/2);
+  for(const [dx, dy, col] of [[s, s, sh], [0, 0, c]]) for(let i=0;i<word.length;i++){ const g = BIG[word[i]]; if(!g) continue;
+    for(let r=0;r<5;r++) for(let k=0;k<5;k++) if(g[r][k] === '1') R(x0 + i*6*s + k*s + dx, y + r*s + dy, s, s, col); }
+}
+function star(x, y, c){ R(x+2, y, 1, 1, c); R(x+1, y+1, 3, 1, c); R(x, y+2, 5, 1, c); R(x+1, y+3, 3, 1, c); R(x, y+4, 2, 1, c); R(x+3, y+4, 2, 1, c); }
+
+/* ---------------- sprites ---------------- */
+const SANTA_TOP = [
+  '..78888.......',
+  '...8888888....',
+  '..777777777...',
+  '...fffffff....',
+  '...ff0fff0....',
+  '...fffffffe...',
+  '..777777777...',
+  '..7777777777..',
+  '.887777777788.',
+  '8888777777888.',
+  '88888777788ff.',
+  '888888888888..',
+  '000000a00000..',
+  '888888888888..',
+  '.7777777777...'];
+const LEGS = {
+  stand:['..88....88....','..00....00....','.000...000....'],
+  walkA:['...88..88.....','...00..00.....','..000.000.....'],
+  walkB:['.88......88...','.00......00...','000.....000...'],
+  jump: ['..888888......','..00..00......','..............']};
+const S_STAND = makeSprite(SANTA_TOP.concat(LEGS.stand)), S_WA = makeSprite(SANTA_TOP.concat(LEGS.walkA)), S_WB = makeSprite(SANTA_TOP.concat(LEGS.walkB)), S_JUMP = makeSprite(SANTA_TOP.concat(LEGS.jump));
+const FREEZE_TOP = SANTA_TOP.slice(); FREEZE_TOP[4] = '...f00f00f....'; FREEZE_TOP[5] = '..efffffffe...';
+FREEZE_TOP[9] = 'f888777777888f'; FREEZE_TOP[10] = '.8888777788888';
+const S_FREEZE = makeSprite(FREEZE_TOP.concat(LEGS.stand));
+const PRESENT = ['...a...','..a.a..','BBBaBBB','BBBaBBB','aaaaaaa','BBBaBBB','BBBaBBB'];
+const PCOLS = ['#ff004d','#29adff','#00e436','#ff77a8','#ffa300','#83769c'];
+const PRES = PCOLS.map((c, i) => makeSprite(PRESENT, {B:c, a: i % 2 ? '#ffec27' : '#fff1e8'}));
+const DUCK = makeSprite(['..aa..','.aa0a9','aaaaa.','.aaaa.'], {});
+
+/* ---------------- sound (Web Audio only; no mic) ---------------- */
+let AC = null, MG = null;
+function initAudio(){
+  try{
+    if(!AC){ AC = new (window.AudioContext || window.webkitAudioContext)(); MG = AC.createGain(); MG.gain.value = save.muted ? 0 : 0.5; MG.connect(AC.destination); }
+    if(AC.state === 'suspended' && !document.hidden) AC.resume();
+  }catch(e){}
+}
+function setMuted(m){ save.muted = m; persist(); if(MG) MG.gain.value = m ? 0 : 0.5; if(m && window.speechSynthesis) speechSynthesis.cancel(); }
+function tone(f, d, type, v, f2, delay){
+  if(!AC || save.muted) return;
+  const t = AC.currentTime + (delay||0), o = AC.createOscillator(), g = AC.createGain();
+  o.type = type || 'square'; o.frequency.setValueAtTime(f, t); if(f2) o.frequency.exponentialRampToValueAtTime(f2, t+d);
+  g.gain.setValueAtTime(v||0.08, t); g.gain.exponentialRampToValueAtTime(0.0001, t+d);
+  o.connect(g); g.connect(MG); o.start(t); o.stop(t+d+0.03);
+}
+let NB = null;
+function noise(d, v, ff, delay){
+  if(!AC || save.muted) return;
+  if(!NB){ NB = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const a = NB.getChannelData(0); for(let i=0;i<a.length;i++) a[i] = Math.random()*2-1; }
+  const t = AC.currentTime + (delay||0), s = AC.createBufferSource(); s.buffer = NB; s.loop = true;
+  const fl = AC.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = ff; const g = AC.createGain();
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + d*0.4); g.gain.exponentialRampToValueAtTime(0.0001, t+d);
+  s.connect(fl); fl.connect(g); g.connect(MG); s.start(t); s.stop(t+d+0.03);
+}
+function say(txt){ try{ if(save.muted || !window.speechSynthesis) return; const u = new SpeechSynthesisUtterance(txt); u.rate = 1.1; u.pitch = 1.2; speechSynthesis.speak(u); }catch(e){} }
+const SFX = {
+  tap(){ tone(880, 0.05, 'square', 0.04); },
+  grab(){ tone(988, 0.07, 'square', 0.06); tone(1319, 0.12, 'square', 0.06, 0, 0.07); },
+  step(){ tone(220, 0.03, 'triangle', 0.025); },
+  jump(){ tone(300, 0.12, 'square', 0.05, 600); },
+  squeak(){ tone(1400, 0.08, 'square', 0.07, 2200); tone(1800, 0.1, 'square', 0.06, 1200, 0.08); },
+  snore(){ noise(0.9, 0.05, 260); },
+  stir(){ noise(0.25, 0.06, 900); },
+  uhoh(){ tone(392, 0.15, 'square', 0.07); tone(330, 0.25, 'square', 0.07, 0, 0.16); },
+  hey(){ tone(523, 0.1, 'square', 0.08); tone(784, 0.25, 'square', 0.08, 0, 0.1); },
+  bark(){ tone(300, 0.09, 'sawtooth', 0.1, 180); tone(300, 0.09, 'sawtooth', 0.1, 180, 0.15); },
+  whoosh(){ noise(0.6, 0.12, 2000); tone(200, 0.5, 'square', 0.04, 900); },
+  bells(){ [1568, 1760, 1568, 2093].forEach((f,i) => tone(f, 0.12, 'triangle', 0.05, 0, i*0.07)); },
+  win(){ [523,659,784,1046,784,1046,1318].forEach((f,i) => tone(f, 0.18, 'square', 0.06, 0, i*0.11)); },
+  star(i){ tone(1046 + i*262, 0.2, 'square', 0.07); }
+};
+// chiptune loops: jingly on the street, sneaky tiptoe music in the houses
+const SONGS = {
+  street:{bpm:150, lead:[76,76,76,0,76,76,76,0,76,79,72,74,76,0,0,0, 77,77,77,77,77,76,76,76,76,74,74,76,74,0,79,0], bass:[48,0,55,0,48,0,55,0,48,0,55,0,48,0,55,0, 53,0,60,0,48,0,55,0,50,0,57,0,43,0,55,0]},
+  sneak:{bpm:120, lead:[69,0,0,72,0,0,74,0, 75,0,74,0,72,0,0,0, 69,0,0,72,0,0,74,0, 72,0,69,0,0,0,0,0], bass:[45,0,52,0,45,0,52,0, 44,0,52,0,44,0,52,0, 45,0,52,0,45,0,52,0, 40,0,47,0,45,0,0,0]}
+};
+const mus = {song:null, step:0, next:0, quiet:false};
+function setMusic(n){ mus.song = n ? SONGS[n] : null; mus.step = 0; if(AC) mus.next = AC.currentTime + 0.05; }
+function musicTick(){
+  if(!AC || !mus.song || save.muted || mus.quiet || AC.state !== 'running') return;
+  const s = mus.song, dt = 60/s.bpm/2;
+  if(mus.next < AC.currentTime - 0.3) mus.next = AC.currentTime + 0.05;
+  while(mus.next < AC.currentTime + 0.15){
+    const i = mus.step % s.lead.length;
+    const note = (m, d, v, type) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.value = 440*Math.pow(2,(m-69)/12);
+      g.gain.setValueAtTime(v, mus.next); g.gain.exponentialRampToValueAtTime(0.0001, mus.next+d); o.connect(g); g.connect(MG); o.start(mus.next); o.stop(mus.next+d+0.03); };
+    if(s.lead[i]) note(s.lead[i], dt*0.8, 0.03, 'square');
+    if(s.bass[i]) note(s.bass[i], dt*0.9, 0.05, 'triangle');
+    mus.next += dt; mus.step++;
+  }
+}
+document.addEventListener('visibilitychange', () => { if(AC){ if(document.hidden) AC.suspend(); else AC.resume(); } });
+
+/* ---------------- nights (gentle difficulty steps) ---------------- */
+// sleep / stir / awake are in frames (60 = 1 second)
+const NIGHTS = [null,
+  {houses:3, who:[['dog']],                          sleep:[330,450], stir:110, awake:120, toys:0, presents:4, shelf:false},
+  {houses:4, who:[['dog'],['kid']],                  sleep:[290,400], stir:100, awake:125, toys:1, presents:5, shelf:false},
+  {houses:4, who:[['kid'],['grandpa'],['dog']],      sleep:[260,360], stir:95,  awake:130, toys:1, presents:5, shelf:true},
+  {houses:5, who:[['dog','grandpa'],['kid','dog']],  sleep:[250,350], stir:90,  awake:130, toys:2, presents:6, shelf:true},
+  {houses:5, who:[['kid','grandpa'],['dog','kid'],['dog','grandpa']], sleep:[230,320], stir:85, awake:140, toys:2, presents:6, shelf:true}
+];
+const NN = 5;
+
+/* ---------------- state ---------------- */
+let state = 'nights', T = 0, N = null, H = null;
+const parts = [];
+function part(x,y,vx,vy,life,c,g){ parts.push({x,y,vx,vy,life,c,g:g==null?0.05:g}); }
+
+function startNight(n){
+  initAudio();
+  const cfg = NIGHTS[n], houses = [];
+  const gap = 300 / cfg.houses;
+  for(let i=0;i<cfg.houses;i++) houses.push({x: Math.round(14 + i*gap + (gap - 50)/2), w: 50, h: ri(34, 44), wall: ['#ab5236','#83769c','#29adff','#ff77a8','#008751'][i % 5], done:false, got:0, total:0, stars:0, who: cfg.who[i % cfg.who.length]});
+  N = {n, cfg, houses, sleigh:{x: -40, y: 26, tx: 10, ty: 26}, phase:'arrive', t:0, target:null};
+  state = 'street'; setMusic('street'); SFX.bells();
+}
+function chimneyOf(h){ return {x: h.x + 34, y: 150 - h.h - 22}; }
+
+function enterHouse(h){
+  const cfg = N.cfg;
+  const plats = [{x:56, y:128, w:36}];               // table
+  if(cfg.shelf) plats.push({x:54, y:98, w:40});      // wall shelf above the table
+  const sleepers = [];
+  for(const who of h.who){
+    sleepers.push({who, state:'sleep', t: ri(cfg.sleep[0], cfg.sleep[1]) + (sleepers.length ? 120 : 60), snore: ri(0, 80), react:0});
+  }
+  if(!h.who.includes('kid')) plats.push({x:138, y:132, w:56}); // empty couch seat is a step
+  // present spots
+  const spots = [[252,150],[262,150],[272,150],[284,150],[62,128],[78,128],[160,150],[236,150]];
+  if(cfg.shelf) spots.unshift([68,98]);
+  if(!h.who.includes('kid')) spots.push([160,132]);
+  const pick = [];
+  const base = spots.slice(0, 3); // always some under the tree / shelf
+  while(pick.length < cfg.presents){
+    const pool = pick.length < 3 ? base : spots;
+    const s = pool[ri(0, pool.length-1)];
+    if(!pick.includes(s)) pick.push(s);
+    if(pick.length >= spots.length) break;
+  }
+  const presents = pick.map(([x, y], i) => ({x: x - 3, y: y - 7, c: i % PRES.length, got:false, bob: Math.random()*6}));
+  const toys = [];
+  const toySpots = [118, 206, 240, 104].slice(0, cfg.toys);
+  toySpots.forEach(x => toys.push({x, y:150-4, t:0}));
+  H = {h, plats, sleepers, presents, toys, t:0, p:{x:16, y:96, vx:0, vy:0, face:1, onGround:false, anim:0, left:false, sack:0},
+       phase:'drop', caught:null, exitT:0, flash:0, total:presents.length, firstHouse: N.n === 1 && N.houses.every(o => !o.done)};
+  parts.length = 0; state = 'house'; setMusic('sneak'); mus.quiet = false;
+}
+
+/* ---------------- input ---------------- */
+const IN = {left:false, right:false, jump:false}; let jumpEdge = false;
+const KEYS = {ArrowLeft:'left', KeyA:'left', ArrowRight:'right', KeyD:'right', ArrowUp:'jump', KeyW:'jump', Space:'jump'};
+addEventListener('keydown', e => { const k = KEYS[e.code]; if(!k) return; e.preventDefault(); initAudio(); if(!IN[k] && k === 'jump') jumpEdge = true; IN[k] = true; if(k === 'jump' && !e.repeat) keyMenu(); });
+addEventListener('keyup', e => { const k = KEYS[e.code]; if(k) IN[k] = false; });
+addEventListener('blur', () => { IN.left = IN.right = IN.jump = false; });
+const BTN = { left:{x:16, y:156, r:13}, right:{x:46, y:156, r:13}, jump:{x:302, y:156, r:14}, home:{x:12, y:11, r:9, hold:true}, mute:{x:308, y:11, r:9, hold:true} };
+const holding = {}, ptrs = new Map();
+let UI = [];
+function toXY(e){ const r = cv.getBoundingClientRect(); return [(e.clientX - r.left)/r.width*LW, (e.clientY - r.top)/r.height*LH]; }
+function hitBtn(x, y, ids){ for(const id of ids){ const b = BTN[id]; if((x-b.x)**2 + (y-b.y)**2 <= (b.r+4)**2) return id; } return null; }
+function setPtr(id, k){ const old = ptrs.get(id); if(old && old.k === k) return; if(old && (old.k === 'left' || old.k === 'right' || old.k === 'jump')) IN[old.k] = false; ptrs.set(id, {k}); if(k === 'left' || k === 'right') IN[k] = true; if(k === 'jump'){ if(!IN.jump) jumpEdge = true; IN.jump = true; } }
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); initAudio(); try { cv.setPointerCapture(e.pointerId); } catch(_){}
+  const [x, y] = toXY(e);
+  const hb = hitBtn(x, y, ['home','mute']); if(hb){ holding[hb] = 0; ptrs.set(e.pointerId, {k:'hold', id:hb}); return; }
+  if(state === 'house'){ const b = hitBtn(x, y, ['left','right','jump']); if(b){ setPtr(e.pointerId, b); return; } }
+  for(const u of UI) if(x >= u.x && x <= u.x + u.w && y >= u.y && y <= u.y + u.h){ SFX.tap(); u.fn(); return; }
+});
+cv.addEventListener('pointermove', e => {
+  const p = ptrs.get(e.pointerId); if(!p || !(p.k === 'left' || p.k === 'right')) return;
+  const [x, y] = toXY(e); const b = hitBtn(x, y, ['left','right']); if(b) setPtr(e.pointerId, b); // slide between arrows
+});
+function endPtr(e){ const p = ptrs.get(e.pointerId); if(!p) return; ptrs.delete(e.pointerId); if(p.k === 'hold') delete holding[p.id]; else IN[p.k] = false; }
+['pointerup','pointercancel','lostpointercapture'].forEach(ev => cv.addEventListener(ev, endPtr));
+function holdFire(id){
+  SFX.tap();
+  if(id === 'mute') setMuted(!save.muted);
+  else if(state === 'nights') goConsole();
+  else { state = 'nights'; setMusic(null); }
+}
+function goConsole(){ if(window.parent !== window){ try { window.parent.postMessage({type:'everett-console-home'}, '*'); return; } catch(e){} } location.href = '../../'; }
+const unlocked = () => { let u = 1; while(u < NN && save.stars[u] != null) u++; return u; };
+function keyMenu(){ if(state === 'nights') startNight(unlocked()); else if(state === 'done') doneNext(); else if(state === 'street' && N.phase === 'idle'){ const h = N.houses.find(o => !o.done); if(h) flyTo(h); } }
+function flyTo(h){ if(N.phase !== 'idle' || h.done) return; N.target = h; N.phase = 'fly'; N.t = 0; N.from = {x:N.sleigh.x, y:N.sleigh.y}; SFX.bells(); }
+function doneNext(){ if(N.n < NN) startNight(N.n + 1); else { state = 'nights'; setMusic(null); } }
+
+/* ---------------- update ---------------- */
+function step(){
+  T++;
+  for(const id in holding){ holding[id]++; if(holding[id] === 48) holdFire(id); }
+  for(const q of parts){ q.x += q.vx; q.y += q.vy; q.vy += q.g; q.life--; }
+  for(let i=parts.length-1;i>=0;i--) if(parts[i].life <= 0) parts.splice(i,1);
+  if(state === 'street') stepStreet();
+  else if(state === 'house') stepHouse();
+  jumpEdge = false;
+}
+function stepStreet(){
+  const s = N.sleigh; N.t++;
+  if(N.phase === 'arrive'){ s.x += (s.tx - s.x)*0.05; if(Math.abs(s.tx - s.x) < 0.6){ s.x = s.tx; N.phase = 'idle'; } }
+  else if(N.phase === 'fly'){ // sleigh swoops to the chimney
+    const c = chimneyOf(N.target), k = Math.min(1, N.t/70), e = k < 0.5 ? 2*k*k : 1 - Math.pow(-2*k+2, 2)/2;
+    s.x = N.from.x + (c.x - 16 - N.from.x)*e; s.y = N.from.y + (c.y - 14 - N.from.y)*e - Math.sin(k*Math.PI)*16;
+    if(k >= 1){ N.phase = 'down'; N.t = 0; SFX.whoosh(); }
+  } else if(N.phase === 'down'){ if(N.t > 34) enterHouse(N.target); }
+  else if(N.phase === 'up'){ if(N.t > 40){ N.phase = N.houses.every(h => h.done) ? 'leave' : 'idle'; N.t = 0; if(N.phase === 'leave') SFX.bells(); } }
+  else if(N.phase === 'leave'){ s.x += 1.6; s.y -= 0.35; if(s.x > 340) finishNight(); }
+  if(T % 3 === 0) part(rnd(0, 320), -2, rnd(-0.2, 0.2), rnd(0.3, 0.6), 400, '#fff1e8', 0);
+}
+function finishNight(){
+  const avg = N.houses.reduce((a, h) => a + h.stars, 0) / N.houses.length;
+  N.stars = Math.max(1, Math.round(avg)); N.total = N.houses.reduce((a, h) => a + h.got, 0);
+  save.stars[N.n] = Math.max(save.stars[N.n] || 0, N.stars); save.best[N.n] = Math.max(save.best[N.n] || 0, N.total); persist();
+  state = 'done'; N.doneT = 0; setMusic(null); SFX.win();
+}
+function solidBelow(p, ny){ // land on the floor or a one-way platform
+  if(ny >= 150) return 150;
+  for(const pl of H.plats) if(p.x + 9 > pl.x && p.x + 1 < pl.x + pl.w && p.y <= pl.y && ny >= pl.y) return pl.y;
+  return null;
+}
+function stepHouse(){
+  H.t++; const p = H.p, cfg = N.cfg;
+  if(H.flash > 0) H.flash--;
+  if(H.phase === 'drop'){ // sliding down the chimney with a puff of soot
+    p.vy += 0.2; p.y += p.vy;
+    if(p.y >= 150 - 18){ p.y = 150 - 18; p.vy = 0; p.onGround = true; H.phase = 'play'; for(let k=0;k<14;k++) part(20 + rnd(-6,10), 146, rnd(-1,1), rnd(-1.2,-0.2), 40, k%2 ? '#5f574f' : '#c2c3c7', 0.02); SFX.jump(); }
+    return;
+  }
+  if(H.phase === 'caught'){ // zoom back to the fireplace and up the chimney
+    H.caught.t++;
+    if(H.caught.t > 40){ p.x += (16 - p.x)*0.12; p.y += ((150 - 18) - p.y)*0.2; }
+    if(H.caught.t > 80){ p.y -= (H.caught.t - 80)*0.6; }
+    if(H.caught.t > 120) leaveHouse();
+    return;
+  }
+  if(H.phase === 'exit'){ H.exitT++; p.y -= H.exitT*0.25; if(H.exitT === 1) SFX.whoosh(); if(H.exitT > 40) leaveHouse(); return; }
+  // move (tiptoe!)
+  const dir = (IN.left ? -1 : 0) + (IN.right ? 1 : 0);
+  p.vx = dir * 1.05; if(dir) p.face = dir;
+  if(jumpEdge && p.onGround){ p.vy = -3.9; p.onGround = false; SFX.jump(); }
+  p.x = Math.max(4, Math.min(300, p.x + p.vx));
+  p.vy += 0.22; if(p.vy > 5) p.vy = 5;
+  const ny = p.y + 18 + p.vy, land = p.vy >= 0 ? solidBelow({x:p.x, y:p.y + 18}, ny) : null;
+  if(land != null){ p.y = land - 18; p.vy = 0; p.onGround = true; }
+  else { p.y += p.vy; p.onGround = false; }
+  // walking off a platform edge
+  if(p.onGround && p.y + 18 < 150 && !H.plats.some(pl => p.x + 9 > pl.x && p.x + 1 < pl.x + pl.w && Math.abs(pl.y - (p.y + 18)) < 1)){ p.onGround = false; }
+  if(dir && p.onGround){ p.anim += 0.12; if(Math.floor(p.anim*2) !== Math.floor((p.anim - 0.12)*2)) SFX.step(); }
+  if(p.x > 50) p.left = true;
+  // grab presents
+  for(const g of H.presents) if(!g.got && p.x + 11 > g.x && p.x + 1 < g.x + 7 && p.y < g.y + 7 && p.y + 18 > g.y){
+    g.got = true; p.sack++; SFX.grab(); for(let k=0;k<8;k++) part(g.x + 3, g.y + 3, rnd(-1,1), rnd(-1.5,-0.3), 30, k%2 ? '#ffec27' : PCOLS[g.c], 0.04);
+  }
+  // squeaky toys on the floor wake everybody up
+  for(const ty of H.toys){ if(ty.t > 0) ty.t--; if(p.onGround && p.y + 18 >= 149 && p.x + 9 > ty.x && p.x + 1 < ty.x + 6 && ty.t === 0){ ty.t = 40; SFX.squeak(); for(const s of H.sleepers) if(s.state === 'sleep'){ s.state = 'stir'; s.t = Math.round(cfg.stir*0.6); SFX.stir(); } } }
+  // sleepers: sleep → stir (warning) → awake (freeze!) → back to sleep
+  let anyAwake = false, anyStir = false;
+  for(const s of H.sleepers){
+    s.t--;
+    if(s.state === 'sleep'){ if(--s.snore <= 0){ s.snore = 110; SFX.snore(); } if(s.t <= 0){ s.state = 'stir'; s.t = cfg.stir; SFX.stir(); SFX.uhoh(); } }
+    else if(s.state === 'stir'){ anyStir = true; if(s.t <= 0){ s.state = 'awake'; s.t = cfg.awake; s.react = 18; } }
+    else if(s.state === 'awake'){
+      anyAwake = true; if(s.react > 0) s.react--;
+      if(s.react === 0 && (p.vx !== 0 || !p.onGround)){ getCaught(s); return; }
+      if(s.t <= 0){ s.state = 'sleep'; s.t = ri(cfg.sleep[0], cfg.sleep[1]); s.snore = 40; }
+    }
+  }
+  mus.quiet = anyAwake;
+  H.freeze = anyAwake; H.warn = anyStir;
+  // back into the fireplace = leave (once he has walked out of it)
+  if(p.left && p.x < 22 && p.onGround){ H.phase = 'exit'; H.exitT = 0; }
+}
+function getCaught(s){
+  H.phase = 'caught'; H.caught = {s, t:0}; H.flash = 10; mus.quiet = true;
+  if(s.who === 'dog') SFX.bark(); else { SFX.hey(); say('Hey!'); }
+}
+function leaveHouse(){
+  const h = H.h, got = H.p.sack, total = H.total;
+  h.done = true; h.got = got; h.total = total;
+  h.stars = got >= total ? 3 : got >= total*0.6 ? 2 : got >= 1 ? 1 : 0;
+  state = 'street'; N.phase = 'up'; N.t = 0; setMusic('street'); mus.quiet = false;
+  const c = chimneyOf(h); for(let k=0;k<12;k++) part(c.x + 4, c.y, rnd(-0.6,0.6), rnd(-1.4,-0.4), 40, k%2 ? '#c2c3c7' : '#ffec27', 0.02);
+}
+
+/* ---------------- drawing ---------------- */
+function drawSky(){
+  const bands = ['#0b0f24','#101734','#141f42','#1d2b53'];
+  R(0, 0, LW, LH, '#0b0f24');
+  for(let i=0;i<4;i++) R(0, i*30, LW, 30, bands[i]);
+  R(0, 120, LW, 30, '#141f42');
+  for(let y=120; y<150; y+=2) for(let x=(y/2)%2; x<LW; x+=2) R(x, y, 1, 1, '#1d2b53');
+  for(let i=0;i<40;i++){ const x = (i*73) % 320, y = (i*37) % 100; if((T + i*13) % 90 > 4) R(x, y, 1, 1, i % 5 ? '#fff1e8' : '#ffec27'); }
+  pcircle(276, 26, 11, '#fff1e8'); pcircle(281, 23, 10, '#0b0f24');
+}
+function drawSleigh(x, y, withSanta){
+  x = Math.round(x); y = Math.round(y);
+  // reindeer
+  for(let k=0;k<2;k++){ const rx = x + 26 + k*14, bob = Math.floor(T/8 + k) % 2;
+    R(rx, y + 4 - bob, 9, 4, '#ab5236'); R(rx + 7, y + 1 - bob, 4, 3, '#ab5236'); R(rx + 10, y + 2 - bob, 1, 1, k === 1 ? '#ff004d' : '#000000');
+    R(rx + 7, y - 2 - bob, 1, 3, '#ffccaa'); R(rx + 9, y - 2 - bob, 1, 3, '#ffccaa'); R(rx + 6, y - 2 - bob, 1, 1, '#ffccaa'); R(rx + 10, y - 2 - bob, 1, 1, '#ffccaa');
+    R(rx + 1, y + 8 - bob, 1, 3, '#7e2553'); R(rx + 7, y + 8 - bob, 1, 3, '#7e2553'); }
+  R(x + 18, y + 6, 10, 1, '#ffec27');
+  // sleigh
+  if(withSanta){ R(x + 6, y - 6, 7, 6, '#ff004d'); R(x + 7, y - 9, 5, 3, '#ffccaa'); R(x + 6, y - 10, 7, 2, '#ff004d'); R(x + 5, y - 4, 9, 3, '#fff1e8'); R(x + 1, y - 8, 6, 7, '#ab5236'); }
+  R(x, y, 20, 7, '#ff004d'); R(x, y, 20, 1, '#fff1e8'); R(x - 2, y - 3, 3, 8, '#ff004d');
+  R(x, y + 8, 22, 1, '#ffec27'); R(x + 21, y + 6, 1, 2, '#ffec27'); R(x - 1, y + 7, 1, 1, '#ffec27');
+}
+function drawStreet(){
+  drawSky();
+  for(const h of N.houses){
+    const bx = h.x, by = 150 - h.h;
+    R(bx, by, h.w, h.h, h.wall); R(bx, by, h.w, 2, 'rgba(0,0,0,.25)');
+    for(let k=0;k<16;k++) R(bx - 4 + k, by - k, h.w + 8 - 2*k, 1, k < 2 ? '#fff1e8' : '#5f574f'); // roof
+    for(let k=0;k<16;k+=1) R(bx - 4 + k, by - k - 1, 2, 1, '#fff1e8'); for(let k=0;k<16;k+=1) R(bx + h.w + 2 - k, by - k - 1, 2, 1, '#fff1e8');
+    const c = chimneyOf(h); R(c.x, c.y, 9, by - 8 - c.y + 8, '#ab5236'); R(c.x - 1, c.y, 11, 3, '#fff1e8');
+    for(let yy = c.y + 5; yy < by - 6; yy += 3) R(c.x, yy, 9, 1, '#7e2553');
+    R(bx + 20, 150 - 14, 10, 14, '#7e2553'); R(bx + 27, 150 - 7, 1, 1, '#ffec27');
+    const lit = h.done; R(bx + 6, by + 8, 9, 8, lit ? '#ffec27' : '#1d2b53'); R(bx + 35, by + 8, 9, 8, lit ? '#ffa300' : '#1d2b53');
+    R(bx + 10, by + 8, 1, 8, '#5f574f'); R(bx + 39, by + 8, 1, 8, '#5f574f');
+    if(h.done){ for(let s=0;s<3;s++) star(bx + 12 + s*9, by - 30, s < h.stars ? '#ffec27' : '#5f574f'); num(h.got, bx + 21, by - 22, '#fff1e8'); }
+    else if(N.phase === 'idle'){ const bob = Math.floor(T/15) % 2; R(c.x + 3, c.y - 9 - bob, 3, 4, '#ffec27'); R(c.x + 2, c.y - 6 - bob, 5, 1, '#ffec27'); R(c.x + 3, c.y - 5 - bob, 3, 1, '#ffec27'); R(c.x + 4, c.y - 4 - bob, 1, 1, '#ffec27'); }
+    if(!h.done) UI.push({x:bx - 4, y:by - 26, w:h.w + 8, h:h.h + 26, fn:() => flyTo(h)});
+  }
+  R(0, 150, LW, 30, '#c2c3c7'); for(let x=0;x<LW;x+=4) R(x, 150, 2, 1, '#fff1e8'); R(0, 151, LW, 2, '#fff1e8');
+  // sleigh (Santa drops into the chimney during 'down', pops out during 'up')
+  const s = N.sleigh, ph = N.phase;
+  drawSleigh(s.x, s.y, !(ph === 'down' || (ph === 'up' && N.t < 24)));
+  if(ph === 'down'){ const c = chimneyOf(N.target), k = Math.min(1, N.t/30); ctx.save(); ctx.beginPath(); ctx.rect(0, 0, LW, c.y + 1); ctx.clip(); spr(S_JUMP, c.x - 2, c.y - 18 + k*20, false); ctx.restore(); }
+  if(ph === 'up' && N.t < 24){ const c = chimneyOf(N.target), k = N.t/24; ctx.save(); ctx.beginPath(); ctx.rect(0, 0, LW, c.y + 1); ctx.clip(); spr(S_JUMP, c.x - 2, c.y + 2 - k*24, false); sackAt(c.x - 6, c.y + 4 - k*24, N.target.got); ctx.restore(); }
+  for(const q of parts) R(q.x, q.y, 1, 1, q.c);
+  // tally
+  const got = N.houses.reduce((a, h) => a + h.got, 0);
+  R(130, 2, 60, 13, 'rgba(0,0,0,.45)'); spr(PRES[0], 136, 5); num(got, 148, 6, '#fff1e8', 1);
+  pcircle(172, 8, 4, '#ffec27'); pcircle(174, 7, 4, '#1d2b53'); num(N.n, 179, 6, '#ffec27', 1);
+  holdIcon('home'); holdIcon('mute');
+  if(N.phase === 'idle' && N.houses.every(h => !h.done) && N.n === 1){ const h = N.houses[0], c = chimneyOf(h); pointHand(c.x + 2, c.y - 24); }
+}
+function pointHand(x, y){ const b = Math.floor(T/12) % 2; R(x + 2, y - b, 3, 6, '#ffccaa'); R(x, y + 5 - b, 7, 5, '#ffccaa'); R(x + 2, y - 1 - b, 3, 1, '#5f574f'); R(x, y + 10 - b, 7, 1, '#5f574f'); }
+function sackAt(x, y, n){ const r = 3 + Math.min(n, 7); pcircle(x, y - r, r, '#ab5236'); R(x - 1, y - 2*r - 2, 3, 3, '#7e2553'); R(x - r + 2, y - r - 1, 2, 2, '#c0703a'); }
+function holdIcon(id){
+  const b = BTN[id]; pcircle(b.x, b.y, b.r, 'rgba(0,0,0,.45)'); pcircle(b.x, b.y, b.r - 1, '#fff1e8');
+  const c = '#1d2b53';
+  if(id === 'home'){ R(b.x - 4, b.y - 1, 9, 1, c); R(b.x - 3, b.y - 2, 7, 1, c); R(b.x - 2, b.y - 3, 5, 1, c); R(b.x - 1, b.y - 4, 3, 1, c); R(b.x - 3, b.y, 7, 4, c); R(b.x - 1, b.y + 1, 2, 3, '#fff1e8'); }
+  else { R(b.x - 4, b.y - 1, 2, 3, c); R(b.x - 2, b.y - 2, 1, 5, c); R(b.x - 1, b.y - 3, 1, 7, c);
+    if(save.muted){ R(b.x + 1, b.y - 2, 1, 1, '#ff004d'); R(b.x + 2, b.y - 1, 1, 1, '#ff004d'); R(b.x + 3, b.y, 1, 1, '#ff004d'); R(b.x + 3, b.y - 2, 1, 1, '#ff004d'); R(b.x + 1, b.y, 1, 1, '#ff004d'); }
+    else { R(b.x + 1, b.y - 1, 1, 3, c); R(b.x + 3, b.y - 2, 1, 5, c); } }
+  if(holding[id] != null){ const k = Math.min(1, holding[id]/48); R(b.x - b.r, b.y + b.r + 2, Math.round((b.r*2)*k), 2, '#ff004d'); }
+}
+/* --- the living room --- */
+function drawRoom(){
+  const h = H.h;
+  R(0, 0, LW, 150, '#26355e'); for(let x=0;x<LW;x+=12) R(x, 0, 5, 150, '#2b3b6b');
+  R(0, 92, LW, 3, '#1d2b53');
+  // window with snow falling outside
+  R(148, 34, 34, 42, '#5f574f'); R(150, 36, 30, 38, '#0b0f24'); pcircle(172, 46, 4, '#fff1e8');
+  for(let i=0;i<10;i++){ const sx = 151 + (i*7 + Math.floor(T/9)) % 28, sy = 37 + (i*11 + Math.floor(T/3)) % 36; R(sx, sy, 1, 1, '#fff1e8'); }
+  R(164, 36, 2, 38, '#5f574f'); R(150, 54, 30, 2, '#5f574f'); R(146, 74, 38, 3, '#7e2553');
+  // picture frame
+  R(98, 40, 22, 16, '#ffa300'); R(100, 42, 18, 12, '#008751'); pcircle(109, 50, 3, '#ffec27');
+  // fireplace
+  R(4, 102, 42, 48, '#ab5236'); for(let y=106;y<150;y+=5) R(4, y, 42, 1, '#7e2553'); for(let y=106;y<150;y+=10) for(let x=8;x<46;x+=10) R(x, y + 1, 1, 4, '#7e2553');
+  R(12, 118, 24, 32, '#000000'); R(2, 100, 46, 5, '#5f574f'); R(2, 100, 46, 1, '#c2c3c7');
+  for(let k=0;k<3;k++){ const ex = 16 + k*6; R(ex, 146, 4, 2, (T + k*7) % 30 < 15 ? '#ff004d' : '#ffa300'); }
+  [[8,'#ff004d'],[22,'#00e436'],[36,'#29adff']].forEach(([sx, c]) => { R(sx, 105, 5, 7, c); R(sx + 2, 111, 4, 3, c); R(sx, 105, 5, 2, '#fff1e8'); });
+  // floor + rug
+  R(0, 150, LW, 30, '#5a3b2a'); for(let y=154;y<180;y+=6) R(0, y, LW, 1, '#4a2f22'); for(let x=0;x<LW;x+=30) R(x + (x%60 ? 15 : 0), 150, 1, 30, '#4a2f22');
+  R(100, 155, 130, 9, '#7e2553'); R(102, 157, 126, 5, '#b13e64');
+  // table + shelf
+  R(56, 128, 36, 4, '#ab5236'); R(58, 132, 3, 18, '#7e2553'); R(87, 132, 3, 18, '#7e2553');
+  R(70, 120, 6, 8, '#fff1e8'); R(76, 122, 2, 3, '#fff1e8'); // a cup of milk for Santa
+  R(62, 125, 5, 3, '#ab5236'); R(63, 125, 1, 1, '#000000'); // cookie
+  if(N.cfg.shelf){ R(54, 98, 40, 3, '#ab5236'); R(58, 101, 2, 5, '#7e2553'); R(88, 101, 2, 5, '#7e2553'); }
+  // Christmas tree
+  const tx = 270;
+  R(tx - 3, 138, 6, 12, '#ab5236');
+  for(let k=0;k<4;k++){ const top = 78 + k*15, w0 = 6 + k*6; for(let r=0;r<18;r++) R(tx - (w0 + r)/1, top + r, (w0 + r)*2 - 1 + 1, 1, r % 6 === 0 ? '#00e436' : '#008751'); }
+  star(tx - 2, 72, '#ffec27');
+  for(let i=0;i<14;i++){ const lx = tx - 18 + (i*13) % 36, ly = 86 + (i*17) % 50; if(Math.abs(lx - tx) < (ly - 78)*0.9) R(lx, ly, 1, 1, ['#ff004d','#ffec27','#29adff','#ff77a8'][(i + Math.floor(T/20)) % 4]); }
+  // furniture under the sleepers
+  const whoSet = new Set(H.sleepers.map(s => s.who));
+  drawCouch(!whoSet.has('kid'));
+  drawArmchair();
+  if(whoSet.has('dog')) R(102, 145, 30, 5, '#5f574f');
+  for(const s of H.sleepers) drawSleeper(s);
+}
+function drawCouch(){ R(134, 116, 64, 12, '#7e2553'); R(134, 126, 64, 8, '#b13e64'); R(130, 118, 6, 22, '#7e2553'); R(196, 118, 6, 22, '#7e2553'); R(140, 134, 3, 16, '#4a2f22'); R(190, 134, 3, 16, '#4a2f22'); }
+function drawArmchair(){ R(204, 104, 26, 28, '#008751'); R(200, 118, 6, 20, '#00763f'); R(228, 118, 6, 20, '#00763f'); R(204, 128, 26, 6, '#00a35f'); R(206, 134, 2, 16, '#4a2f22'); R(226, 134, 2, 16, '#4a2f22'); }
+function zzz(x, y){ const k = Math.floor(T/20) % 3; for(let i=0;i<=k;i++){ const zx = x + i*4, zy = y - i*5; R(zx, zy, 3, 1, '#fff1e8'); R(zx + 1, zy + 1, 1, 1, '#fff1e8'); R(zx, zy + 2, 3, 1, '#fff1e8'); } }
+function bubble(x, y, ch){ R(x - 4, y - 5, 9, 9, '#fff1e8'); R(x - 1, y + 4, 2, 2, '#fff1e8');
+  const c = ch === '!' ? '#ff004d' : '#ffa300';
+  if(ch === '!'){ R(x, y - 3, 1, 4, c); R(x, y + 2, 1, 1, c); } else { R(x - 1, y - 3, 3, 1, c); R(x + 1, y - 2, 1, 1, c); R(x, y - 1, 1, 1, c); R(x, y + 2, 1, 1, c); } }
+function drawSleeper(s){
+  const st = s.state, shake = st === 'stir' ? (Math.floor(T/4) % 2) : 0;
+  if(s.who === 'dog'){
+    const x = 104 + shake, fy = 146;
+    if(st !== 'awake'){ R(x, fy - 7, 22, 6, '#ab5236'); R(x + 1, fy - 8, 18, 1, '#ab5236'); R(x - 2, fy - 6, 3, 1, '#ab5236');
+      R(x + 17, fy - 9, 7, 6, '#ab5236'); R(x + 18, fy - 11, 3, 3, '#7a3a26'); R(x + 24, fy - 6, 1, 1, '#000000');
+      if(st === 'stir'){ R(x + 20, fy - 8, 2, 2, '#fff1e8'); R(x + 21, fy - 7, 1, 1, '#000000'); } else R(x + 20, fy - 7, 2, 1, '#3b1f14');
+      if(st === 'sleep') zzz(x + 24, fy - 16); else bubble(x + 22, fy - 18, '?');
+    } else { R(x, fy - 7, 20, 6, '#ab5236'); R(x + 14, fy - 16, 8, 10, '#ab5236'); R(x + 18, fy - 20, 8, 7, '#ab5236'); R(x + 18, fy - 23, 2, 4, '#7a3a26'); R(x + 23, fy - 23, 2, 4, '#7a3a26');
+      R(x + 21, fy - 18, 2, 2, '#fff1e8'); R(x + 22, fy - 17, 1, 1, '#000000'); R(x + 26, fy - 15, 1, 1, '#000000'); R(x - 2, fy - 10 - (Math.floor(T/5)%2), 2, 4, '#ab5236');
+      bubble(x + 22, fy - 30, '!'); }
+  } else if(s.who === 'kid'){
+    const x = 140 + shake;
+    if(st !== 'awake'){ R(x, 120, 10, 6, '#fff1e8'); R(x + 9, 121, 44, 7, '#29adff'); for(let k=0;k<5;k++) R(x + 12 + k*8, 122, 3, 3, '#fff1e8');
+      R(x + 2, 115, 8, 7, '#ffccaa'); R(x + 1, 113, 10, 3, '#ab5236');
+      if(st === 'stir'){ R(x + 4, 118, 1, 1, '#000000'); R(x + 7, 118, 1, 1, '#000000'); } else { R(x + 3, 118, 2, 1, '#5f574f'); R(x + 6, 118, 2, 1, '#5f574f'); }
+      if(st === 'sleep') zzz(x + 10, 108); else bubble(x + 8, 104, '?');
+    } else { R(x + 9, 122, 44, 6, '#29adff'); R(x + 2, 108, 9, 16, '#83769c'); R(x + 1, 98, 11, 10, '#ffccaa'); R(x, 96, 13, 4, '#ab5236');
+      R(x + 3, 101, 2, 2, '#fff1e8'); R(x + 8, 101, 2, 2, '#fff1e8'); R(x + 4, 102, 1, 1, '#000000'); R(x + 9, 102, 1, 1, '#000000'); R(x + 5, 105, 3, 1, '#7e2553');
+      bubble(x + 6, 88, '!'); }
+  } else { // grandpa in the armchair
+    const x = 207 + shake, awake = st === 'awake';
+    R(x + 1, 112, 18, 18, '#83769c'); R(x + 3, 130, 14, 4, '#1d2b53'); R(x + 2, 146, 6, 4, '#5f574f'); R(x + 12, 146, 6, 4, '#5f574f'); R(x + 4, 134, 4, 12, '#1d2b53'); R(x + 12, 134, 4, 12, '#1d2b53');
+    const hy = awake ? 97 : 100;
+    R(x + 4, hy, 12, 11, '#ffccaa'); R(x + 3, hy + 3, 2, 5, '#fff1e8'); R(x + 15, hy + 3, 2, 5, '#fff1e8');
+    R(x + 4, hy - 3, 12, 4, '#ff004d'); R(x + 15, hy - 2, 5, 3, '#ff004d'); R(x + 20, hy - 1, 2, 2, '#fff1e8');
+    R(x + 6, hy + 7, 8, 2, '#fff1e8');
+    if(awake){ R(x + 5, hy + 3, 4, 3, '#000000'); R(x + 11, hy + 3, 4, 3, '#000000'); R(x + 6, hy + 4, 2, 1, '#fff1e8'); R(x + 12, hy + 4, 2, 1, '#fff1e8'); R(x + 9, hy + 4, 2, 1, '#000000'); bubble(x + 10, hy - 12, '!'); }
+    else { R(x + 6, hy + 4, 3, 1, '#5f574f'); R(x + 11, hy + 4, 3, 1, '#5f574f'); if(st === 'sleep') zzz(x + 18, hy - 6); else bubble(x + 10, hy - 10, '?'); }
+  }
+}
+function drawHouse(){
+  drawRoom();
+  for(const g of H.presents) if(!g.got) spr(PRES[g.c], g.x, g.y + (Math.floor(T/20 + g.bob) % 2 ? 0 : -1));
+  for(const ty of H.toys) spr(DUCK, ty.x, ty.y - (ty.t > 0 ? 2 : 0), false);
+  const p = H.p;
+  if(H.phase !== 'exit' || H.exitT < 40){
+    const fr = H.phase === 'drop' || !p.onGround ? S_JUMP : (H.freeze || H.phase === 'caught') ? S_FREEZE : p.vx ? (Math.floor(p.anim*2) % 2 ? S_WA : S_WB) : S_STAND;
+    if(p.sack) sackAt(p.face > 0 ? p.x + 1 : p.x + 13, p.y + 15, p.sack);
+    if(p.y < 150) { ctx.save(); if(H.phase === 'drop' || H.phase === 'exit' || (H.phase === 'caught' && H.caught.t > 80)){ ctx.beginPath(); ctx.rect(0, 100, LW, 80); ctx.clip(); } spr(fr, p.x - 2, p.y, p.face < 0); ctx.restore(); }
+    if(H.freeze && H.phase === 'play' && Math.floor(T/6) % 2){ R(p.x + 12, p.y + 2, 1, 2, '#29adff'); R(p.x + 13, p.y + 4, 1, 1, '#29adff'); }
+  }
+  for(const q of parts) R(q.x, q.y, 1, 1, q.c);
+  // big STOP hand when someone wakes up (yellow = careful, red = freeze!)
+  if(H.phase === 'play' && (H.freeze || H.warn)){
+    const c = H.freeze ? '#ff004d' : '#ffec27', x = 152, y = 6, on = H.freeze || Math.floor(T/8) % 2;
+    if(on){ pcircle(x + 8, y + 9, 10, c); R(x + 3, y + 3, 2, 8, '#fff1e8'); R(x + 6, y + 1, 2, 10, '#fff1e8'); R(x + 9, y + 2, 2, 9, '#fff1e8'); R(x + 12, y + 4, 2, 7, '#fff1e8'); R(x + 3, y + 10, 11, 6, '#fff1e8'); }
+  }
+  if(H.flash > 0){ ctx.fillStyle = `rgba(255,0,77,${H.flash/20})`; ctx.fillRect(0, 0, LW, LH); }
+  // all presents grabbed: arrow back to the fireplace
+  if(H.presents.every(g => g.got) && H.phase === 'play' && p.left){ const b = Math.floor(T/10) % 2; R(26 - b*2, 92, 6, 3, '#ffec27'); R(24 - b*2, 91, 2, 5, '#ffec27'); R(22 - b*2, 93, 2, 1, '#ffec27'); }
+  if(H.firstHouse && H.phase === 'play' && p.sack === 0 && H.t < 600){ const g = H.presents.find(o => !o.got); if(g) pointHand(g.x, g.y - 14); }
+  // HUD
+  R(124, 158, 72, 18, 'rgba(0,0,0,.45)'); spr(PRES[0], 130, 163); num(p.sack, 142, 164, '#fff1e8', 1); num('/', 150, 164, '#c2c3c7'); num(H.total, 158, 164, '#fff1e8', 1);
+  // touch controls
+  for(const id of ['left','right','jump']){
+    const b = BTN[id], on = IN[id];
+    pcircle(b.x, b.y, b.r, on ? 'rgba(255,241,232,.55)' : 'rgba(255,241,232,.25)'); pcircle(b.x, b.y, b.r - 2, on ? 'rgba(29,43,83,.65)' : 'rgba(29,43,83,.45)');
+    const c = '#fff1e8';
+    if(id === 'left') for(let k=0;k<6;k++) R(b.x - 3 + k, b.y - k, 1, k*2 + 1, c);
+    else if(id === 'right') for(let k=0;k<6;k++) R(b.x + 2 - k, b.y - k, 1, k*2 + 1, c);
+    else { for(let k=0;k<6;k++) R(b.x - k, b.y - 4 + k, k*2 + 1, 1, c); R(b.x - 2, b.y + 2, 5, 4, c); }
+  }
+  holdIcon('home'); holdIcon('mute');
+}
+/* --- menus --- */
+function drawNights(){
+  drawSky();
+  R(0, 150, LW, 30, '#c2c3c7'); R(0, 150, LW, 2, '#fff1e8');
+  bigWord('SNEAKY', 160, 14, 3, '#ff004d', '#2a0f2a'); bigWord('SANTA', 160, 38, 3, '#fff1e8', '#2a0f2a');
+  // Santa peeking out of a chimney
+  R(150, 128, 20, 22, '#ab5236'); R(148, 126, 24, 4, '#fff1e8');
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, LW, 127); ctx.clip(); spr(S_FREEZE, 153, 112 + (Math.floor(T/30) % 2), false); ctx.restore();
+  for(let k=0;k<3;k++) spr(PRES[k], 176 + k*9, 143);
+  const u = unlocked();
+  for(let n=1;n<=NN;n++){
+    const x = 32 + (n-1)*64, y = 92, open = n <= u;
+    pcircle(x, y + 1, 15, open ? '#7e2553' : '#1d2b53'); pcircle(x, y, 15, open ? '#ff004d' : '#5f574f'); pcircle(x, y, 12, open ? '#fff1e8' : '#5f574f');
+    if(open) num(n, x - 3, y - 5, '#ff004d', 2);
+    else { R(x - 4, y - 1, 9, 7, '#83769c'); R(x - 3, y - 6, 1, 5, '#83769c'); R(x + 3, y - 6, 1, 5, '#83769c'); R(x - 2, y - 7, 5, 1, '#83769c'); R(x, y + 1, 1, 3, '#5f574f'); }
+    const st = save.stars[n]; if(st != null) for(let s=0;s<3;s++) star(x - 9 + s*7, y + 18, s < st ? '#ffec27' : '#5f574f');
+    if(open) UI.push({x:x - 18, y:y - 18, w:36, h:44, fn:() => startNight(n)});
+    if(n === u && Math.floor(T/15) % 2) R(x - 1, y - 24, 3, 3, '#ffec27');
+  }
+  for(const q of parts) R(q.x, q.y, 1, 1, q.c);
+  if(T % 3 === 0) part(rnd(0, 320), -2, rnd(-0.2, 0.2), rnd(0.3, 0.6), 400, '#fff1e8', 0);
+  holdIcon('home'); holdIcon('mute');
+}
+function drawDone(){
+  drawSky(); R(0, 150, LW, 30, '#c2c3c7'); R(0, 150, LW, 2, '#fff1e8');
+  N.doneT++;
+  // a mountain of presents in the sleigh
+  drawSleigh(100, 118, true);
+  const total = N.total, shown = Math.min(total, Math.floor(N.doneT/6));
+  for(let i=0;i<shown;i++){ const row = Math.floor(Math.sqrt(i)), col = i - row*row; spr(PRES[i % PRES.length], 104 + (col - row)*4 + 6, 110 - row*6); }
+  for(let s=0;s<3;s++){ const k = Math.max(0, Math.min(1, (N.doneT - 20 - s*15)/10)); if(N.doneT === 20 + s*15 && s < N.stars) SFX.star(s);
+    if(k > 0){ const x = 210 + s*20, y = 60 - (s === 1 ? 6 : 0); ctx.save(); ctx.translate(x, y); ctx.scale(k*3, k*3); star(-2, -2, s < N.stars ? '#ffec27' : '#5f574f'); ctx.restore(); } }
+  spr(PRES[2], 214, 90); num(total, 228, 90, '#fff1e8', 2);
+  // buttons: back to the nights / next night
+  pcircle(220, 135, 12, '#fff1e8'); for(let i=0;i<3;i++) R(213 + i*5, 131, 3, 3, '#1d2b53'); for(let i=0;i<3;i++) R(213 + i*5, 137, 3, 3, '#1d2b53');
+  UI.push({x:206, y:121, w:28, h:28, fn:() => { state = 'nights'; }});
+  if(N.n < NN){ pcircle(256, 135, 12, '#00e436'); for(let k=0;k<7;k++) R(252 + k, 129 + k/2, 1, 12 - k, '#fff1e8'); UI.push({x:242, y:121, w:28, h:28, fn:doneNext}); }
+  for(const q of parts) R(q.x, q.y, 1, 1, q.c);
+  if(T % 4 === 0) part(rnd(0, 320), -2, rnd(-0.2, 0.2), rnd(0.3, 0.6), 400, ['#ffec27','#ff004d','#00e436','#29adff'][T % 4], 0);
+  holdIcon('home'); holdIcon('mute');
+}
+
+/* ---------------- loop ---------------- */
+let last = performance.now(), acc = 0;
+function frame(now){
+  requestAnimationFrame(frame);
+  acc += Math.min(100, now - last); last = now;
+  let n = 0; while(acc >= 1000/60 && n < 5){ step(); acc -= 1000/60; n++; }
+  if(n >= 5) acc = 0;
+  UI = [];
+  if(state === 'nights') drawNights();
+  else if(state === 'street') drawStreet();
+  else if(state === 'house') drawHouse();
+  else drawDone();
+  musicTick();
+}
+requestAnimationFrame(frame);
+window.SS = { get state(){ return state; }, get N(){ return N; }, get H(){ return H; }, startNight, enterHouse, flyTo, IN };
+</script>
+</body>
+</html>

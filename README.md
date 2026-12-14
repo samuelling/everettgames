@@ -20,6 +20,7 @@ A link like `.../EverettGames/#megamax` boots straight into a game.
 | Snowman Dash | [samuelling/snowmandash](https://github.com/samuelling/snowmandash) |
 | Stack Pals | `games/stackpals/` (this repo) |
 | Puff Castle | `games/puffcastle/` (this repo) |
+| Sneaky Santa | `games/sneakysanta/` (this repo) |
 | Chip's Candy Run | coming soon |
 | Animal Journey | coming soon |
 
@@ -136,3 +137,17 @@ Everett's mash-up of Puffies, Crossy Road Castle and Monument Valley.
 - Every floor won adds a puffy critter sticker to the sticker book. No falling, no timers, no reading. If he's
   stuck for a while, the knobs and sticker tray gently pulse.
 - Progress is saved on the device under `puffcastle-v1`.
+
+## Sneaky Santa
+
+Everett's idea: you're Santa, you slide down chimneys and sneak the presents out. Pixel-art style.
+
+- Pick a night (1–5), tap a house, and Santa's sleigh flies to its chimney. Down he goes!
+- Tiptoe with the arrows, jump onto the table and shelf, and touch presents to put them in your sack.
+- Somebody's asleep: a dog, a kid on the couch, or Grandpa in his armchair. When they start to stir, a yellow
+  hand flashes; when they're awake, the hand goes red and you **freeze** (red light, green light).
+  Move while they're awake and they shout "HEY!" and Santa zooms back up the chimney (he keeps what he grabbed).
+- Squeaky rubber ducks on the floor wake everyone up, so hop over them.
+- Walk back into the fireplace to leave. Stars per house for how many presents you got; nights unlock in order.
+- Progress is saved on the device under `sneakysanta-v1`.
+
